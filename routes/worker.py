@@ -46,7 +46,13 @@ def get_worker_config():
 def worker_request(path, method="GET", payload=None):
     base_url, worker_key = get_worker_config()
 
-    if not base_url.startswith("https://"):
+    local_ok = (
+        os.environ.get("WORKER_ALLOW_LOCAL_HTTP") == "1"
+        and (base_url.startswith("http://127.0.0.1")
+             or base_url.startswith("http://localhost"))
+    )
+
+    if not (base_url.startswith("https://") or local_ok):
         return None, {
             "error": "WORKER_BASE_URL must be a valid HTTPS URL.",
             "stage": "configuration",

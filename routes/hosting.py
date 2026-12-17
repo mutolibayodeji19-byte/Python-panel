@@ -6,13 +6,15 @@ from pathlib import Path
 
 from flask import (
     Blueprint, render_template, request, redirect, url_for,
-    flash, abort, current_app
+    flash, abort, current_app, jsonify
 )
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
 from database.database import db
 from database.hosting_models import HostingServer
+from routes.worker import worker_request, valid_identifier
+from security import csrf_protected
 
 hosting = Blueprint("hosting", __name__, url_prefix="/hosting")
 ALLOWED_RUNTIMES = {"python", "node"}
@@ -217,3 +219,111 @@ def delete_server(server_id):
     db.session.commit()
     flash("Project and its uploaded files were deleted.", "success")
     return redirect(url_for("hosting.index"))
+
+
+# ----------------------------------------------------------------------
+# Live server controls (through the PRIME ZENITH worker -> Pterodactyl)
+# ----------------------------------------------------------------------
+@hosting.route("/<int:server_id>/link", methods=["POST"])
+@login_required
+def link_server(server_id):
+    """Admin only: connect this project to a Pterodactyl server identifier."""
+    if not getattr(current_user, "is_admin", False):
+        abort(403)
+
+    server = get_server(server_id)
+    identifier = request.form.get("identifier", "").strip()
+
+    if identifier and not valid_identifier(identifier):
+        flash("Identifier must be letters and numbers only (max 64).", "error")
+    else:
+        server.pterodactyl_identifier = identifier or None
+        db.session.commit()
+        flash(
+            "Project linked to Pterodactyl server." if identifier
+            else "Pterodactyl link removed.",
+            "success",
+        )
+    return server_action_redirect(server)
+
+
+def _linked_identifier(server):
+    identifier = server.pterodactyl_identifier
+    if not identifier or not valid_identifier(identifier):
+        return None
+    return identifier
+
+
+@hosting.route("/<int:server_id>/status", methods=["GET"])
+@login_required
+def live_status(server_id):
+    server = get_server(server_id)
+    identifier = _linked_identifier(server)
+
+    if not identifier:
+        return jsonify(linked=False, state="not_linked",
+                       message="This project is not linked to a server yet."), 200
+
+    data, error, code = worker_request(f"/worker/servers/{identifier}/status")
+    if error:
+        current_app.logger.warning(
+            "Live status failed for project %s: %s", server.id, error.get("error"))
+        return jsonify(linked=True, state="unavailable",
+                       message=error.get("error", "Worker error."),
+                       stage=error.get("stage")), 200
+
+    return jsonify(linked=True, **data), 200
+
+
+@hosting.route("/<int:server_id>/power", methods=["POST"])
+@login_required
+@csrf_protected
+def live_power(server_id):
+    server = get_server(server_id)
+    identifier = _linked_identifier(server)
+    if not identifier:
+        return jsonify(error="This project is not linked to a server."), 409
+
+    payload = request.get_json(silent=True) or {}
+    signal = str(payload.get("signal", "")).lower()
+    if signal not in {"start", "stop", "restart"}:
+        return jsonify(error="Signal must be start, stop or restart."), 400
+
+    data, error, code = worker_request(
+        f"/worker/servers/{identifier}/power", method="POST",
+        payload={"signal": signal})
+    if error:
+        current_app.logger.warning(
+            "Power %s failed for project %s: %s", signal, server.id, error.get("error"))
+        return jsonify(error=error.get("error", "Worker error.")), (
+            code if code in (400, 409, 502, 503) else 502)
+
+    current_app.logger.info(
+        "User %s sent %s to project %s", current_user.id, signal, server.id)
+    return jsonify(data), 200
+
+
+@hosting.route("/<int:server_id>/command", methods=["POST"])
+@login_required
+@csrf_protected
+def live_command(server_id):
+    server = get_server(server_id)
+    identifier = _linked_identifier(server)
+    if not identifier:
+        return jsonify(error="This project is not linked to a server."), 409
+
+    payload = request.get_json(silent=True) or {}
+    command = str(payload.get("command", "")).strip()
+    if not command or len(command) > 500 or "\n" in command or "\r" in command:
+        return jsonify(error="Command must be 1-500 characters on one line."), 400
+
+    data, error, code = worker_request(
+        f"/worker/servers/{identifier}/command", method="POST",
+        payload={"command": command})
+    if error:
+        return jsonify(error=error.get("error", "Worker error.")), (
+            code if code in (400, 409, 502, 503) else 502)
+
+    current_app.logger.info(
+        "User %s sent a console command to project %s", current_user.id, server.id)
+    return jsonify(data), 200
