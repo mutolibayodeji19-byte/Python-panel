@@ -508,7 +508,7 @@
                 <p class="subtext">Created:
                     {{ selected_server.created_at.strftime('%d %b %Y') if selected_server.created_at else 'Unknown' }}
                 </p>
-                <p class="zenith-notice">Project files are available. Runtime execution is not connected yet.</p>
+                
 
                 <h3>Upload files</h3>
                 <form method="post" enctype="multipart/form-data"
@@ -552,26 +552,8 @@
             </div>
 
             <div class="panel">
-                <h2>Console</h2>
-                <div class="zenith-console">PRIME ZENITH :: PROJECT {{ selected_server.id }}
-Status: Execution unavailable
-Console: Waiting for worker execution support...</div>
-                <p class="subtext">This display is not a live terminal. Commands cannot run until a secure worker execution endpoint is implemented.</p>
-                <form onsubmit="return false;">
-                    <input aria-label="Console command" placeholder="Console commands unavailable" disabled>
-                    <button type="button" disabled>Send command</button>
-                </form>
-            </div>
-
-            <div class="panel">
-                <h2>Power Controls</h2>
-                <p class="zenith-notice">Worker execution is not connected. These controls are disabled to prevent misleading status or actions.</p>
-                <div style="display:flex;gap:8px;flex-wrap:wrap">
-                    <button type="button" disabled>Start</button>
-                    <button type="button" disabled>Restart</button>
-                    <button type="button" disabled>Stop</button>
-                </div>
-                <p class="subtext">Saving a startup command does not execute it.</p>
+                <h2>Server control</h2>
+                {% with ctrl=selected_server, return_to="dashboard" %}{% include "_server_controls.html" %}{% endwith %}
             </div>
         </div>
         {% else %}

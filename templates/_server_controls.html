@@ -1,0 +1,102 @@
+{# Live status, power buttons and console commands. Needs: ctrl (HostingServer) #}
+<div class="zc" id="zc-{{ ctrl.id }}" data-id="{{ ctrl.id }}" data-csrf="{{ csrf_token() }}">
+<style>
+.zc{border:1px solid #243049;border-radius:10px;padding:16px;margin:12px 0;background:#0b1220;color:#e2e8f0}
+.zc h3{margin:0 0 10px;font-size:16px}
+.zc .zc-row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.zc .zc-stat{flex:1 1 110px;background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:10px}
+.zc .zc-stat span{display:block;font-size:11px;color:#94a3b8;letter-spacing:.05em}
+.zc .zc-stat strong{font-size:16px}
+.zc button{padding:9px 16px;border-radius:8px;border:1px solid #334155;background:#16213a;color:#e2e8f0;cursor:pointer}
+.zc button:disabled{opacity:.45;cursor:not-allowed}
+.zc input[type=text]{flex:1 1 200px;padding:9px;border-radius:8px;border:1px solid #334155;background:#070a10;color:#e2e8f0}
+.zc .zc-msg{min-height:20px;font-size:13px;color:#94a3b8}
+.zc .zc-msg.err{color:#f87171}.zc .zc-msg.ok{color:#4ade80}
+.zc .zc-badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;border:1px solid #334155}
+.zc .zc-badge.running{color:#4ade80;border-color:#166534}.zc .zc-badge.offline,.zc .zc-badge.stopping{color:#f87171;border-color:#7f1d1d}
+.zc .zc-badge.starting{color:#fbbf24;border-color:#78350f}
+</style>
+<h3>Server control <span class="zc-badge" data-f="state">checking…</span></h3>
+
+{% if ctrl.pterodactyl_identifier %}
+<div class="zc-row">
+  <div class="zc-stat"><span>CPU</span><strong data-f="cpu">—</strong></div>
+  <div class="zc-stat"><span>MEMORY</span><strong data-f="mem">—</strong></div>
+  <div class="zc-stat"><span>DISK</span><strong data-f="disk">—</strong></div>
+</div>
+<div class="zc-row">
+  <button type="button" data-power="start">Start</button>
+  <button type="button" data-power="restart">Restart</button>
+  <button type="button" data-power="stop">Stop</button>
+</div>
+<form class="zc-row" data-cmd-form>
+  <input type="text" maxlength="500" placeholder="Send a console command" aria-label="Console command">
+  <button type="submit">Send</button>
+</form>
+{% else %}
+<p class="zc-msg">This project is not linked to a Pterodactyl server yet.
+{% if current_user.is_admin %}Link it below.{% else %}An administrator must link it.{% endif %}</p>
+{% endif %}
+
+<div class="zc-msg" data-f="msg"></div>
+
+{% if current_user.is_admin %}
+<form method="post" action="{{ url_for('hosting.link_server', server_id=ctrl.id) }}" class="zc-row">
+  <input type="hidden" name="return_to" value="{{ return_to|default('') }}">
+  <input type="text" name="identifier" maxlength="64" value="{{ ctrl.pterodactyl_identifier or '' }}"
+         placeholder="Pterodactyl server identifier (e.g. 1a2b3c4d)">
+  <button type="submit">{{ 'Update link' if ctrl.pterodactyl_identifier else 'Link server' }}</button>
+</form>
+{% endif %}
+
+<script>
+(function(){
+  var root=document.getElementById("zc-{{ ctrl.id }}");
+  if(!root) return;
+  var id=root.dataset.id, csrf=root.dataset.csrf;
+  function f(n){return root.querySelector('[data-f="'+n+'"]');}
+  function say(t,c){var m=f("msg");m.textContent=t||"";m.className="zc-msg "+(c||"");}
+  function mb(b){return b==null?"—":(b/1048576).toFixed(1)+" MB";}
+  function post(path,body){
+    return fetch("/hosting/"+id+path,{method:"POST",credentials:"same-origin",
+      headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},body:JSON.stringify(body)})
+      .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});});
+  }
+  function refresh(){
+    fetch("/hosting/"+id+"/status",{credentials:"same-origin",cache:"no-store"})
+      .then(function(r){return r.json();})
+      .then(function(d){
+        var b=f("state"); var s=d.state||"unknown";
+        b.textContent=s.replace("_"," "); b.className="zc-badge "+s;
+        if(f("cpu")){
+          f("cpu").textContent=d.cpu_percent==null?"—":d.cpu_percent.toFixed(1)+"%";
+          f("mem").textContent=mb(d.memory_bytes);
+          f("disk").textContent=mb(d.disk_bytes);
+        }
+        if(s==="unavailable") say(d.message||"Worker unavailable.","err");
+      }).catch(function(){say("Could not load status.","err");});
+  }
+  root.querySelectorAll("[data-power]").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      var sig=btn.dataset.power;
+      if(sig==="stop" && !confirm("Stop this server?")) return;
+      btn.disabled=true; say("Sending "+sig+"…");
+      post("/power",{signal:sig}).then(function(r){
+        if(r.ok){say("Signal '"+sig+"' accepted by the server.","ok"); setTimeout(refresh,1500);}
+        else say(r.j.error||"Request failed.","err");
+      }).catch(function(){say("Network error.","err");})
+        .then(function(){btn.disabled=false;});
+    });
+  });
+  var form=root.querySelector("[data-cmd-form]");
+  if(form) form.addEventListener("submit",function(e){
+    e.preventDefault();
+    var inp=form.querySelector("input"); var cmd=inp.value.trim(); if(!cmd) return;
+    post("/command",{command:cmd}).then(function(r){
+      if(r.ok){say("Command sent.","ok"); inp.value="";} else say(r.j.error||"Command failed.","err");
+    }).catch(function(){say("Network error.","err");});
+  });
+  refresh(); setInterval(refresh,8000);
+})();
+</script>
+</div>

@@ -41,22 +41,18 @@ button{background:var(--blue);border:0;font-weight:700;cursor:pointer}
 <main>
 <div class="top">
 <div><p class="small muted">SERVERS / {{ server.id }}</p><h1>{{ server.name }}</h1><p class="muted">{{ server.runtime|upper }} application</p></div>
-<span class="status">● Worker not connected</span>
+<span class="status">{% if server.pterodactyl_identifier %}● Linked to server{% else %}○ Not linked{% endif %}</span>
 </div>
 {% with messages = get_flashed_messages(with_categories=true) %}
 {% for category, message in messages %}<div class="flash">{{ message }}</div>{% endfor %}
 {% endwith %}
 <div class="stats">
-<div class="stat"><span>SERVER STATUS</span><strong>Unknown</strong></div>
-<div class="stat"><span>CPU USAGE</span><strong>—</strong></div>
-<div class="stat"><span>MEMORY</span><strong>—</strong></div>
 <div class="stat"><span>DISK USAGE</span><strong>{{ files|length }} files</strong></div>
 </div>
 <div class="grid">
 <section class="card" id="console">
-<h2>⌁ Console</h2>
-<div class="console">[PRIME ZENITH] Waiting for execution worker...<br>Console unavailable until the worker is connected.</div>
-<p class="small muted">Live logs and command input will be enabled after worker execution is implemented.</p>
+<h2>⌁ Server control</h2>
+{% with ctrl=server, return_to="" %}{% include "_server_controls.html" %}{% endwith %}
 </section>
 <section class="card" id="startup">
 <h2>⚙ Startup configuration</h2>
@@ -75,13 +71,7 @@ button{background:var(--blue);border:0;font-weight:700;cursor:pointer}
 <button type="submit">Upload files</button>
 </form>
 </section>
-<section class="card">
-<h2>Server power</h2>
-<p class="muted">Start, stop, and restart are unavailable because no verified execution connection is active.</p>
-<button type="button" disabled style="opacity:.5;cursor:not-allowed">Start</button>
-<button type="button" disabled style="opacity:.5;cursor:not-allowed">Restart</button>
-<button type="button" disabled style="opacity:.5;cursor:not-allowed">Stop</button>
-</section>
+
 </div>
 <section class="card">
 <h2>▤ Server files ({{ files|length }})</h2>
