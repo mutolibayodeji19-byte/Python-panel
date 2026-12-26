@@ -295,6 +295,8 @@
 
     </style>
     <link rel="stylesheet" href="{{ url_for('static', filename='pterodactyl.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='nebula.css') }}">
+<script defer src="{{ url_for('static', filename='nebula.js') }}"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -304,7 +306,8 @@
         <a href="/api-keys/">🔑 API Keys</a>
         <a href="/tools/uptime">📡 Uptime Monitor</a>
         <a href="/tools/whatsapp">🤖 WhatsApp Manager</a>
-        <a href="#hosting-workspace">▣ Server Console</a>\n        <a href="/blacksite">☠️ BLACKSITE HQ</a>
+        <a href="#hosting-workspace">▣ Server Console</a>
+        <a href="/blacksite">☠️ BLACKSITE HQ</a>
     </nav>
     <div class="logout"><a href="/logout">🚪 Logout</a></div>
 </aside>
@@ -619,5 +622,5 @@
     window.setInterval(refreshRequests, 10000);
 })();
 </script>
-\n</body>
+</body>
 </html>
