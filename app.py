@@ -88,7 +88,7 @@ def verify_owner():
     <html>
     <head>
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>PRIME ZENITH - Owner Verification</title>
+        <title>ur6 panel - Owner Verification</title>
         <style>
             body {
                 background: #050807;
@@ -136,18 +136,18 @@ def verify_owner():
     </head>
     <body>
         <div class="card">
-            <div class="brand">PRIME ZENITH</div>
+            <div class="brand">ur6 panel</div>
             <h2>OWNER VERIFICATION</h2>
             <div class="verified">✓ OWNER VERIFIED</div>
             <div class="owner">{{ username }}</div>
             <p class="detail">OFFICIAL PROJECT OWNER</p>
             <hr>
-            <p>Project: PRIME ZENITH PYTHON PANEL</p>
+            <p>Project: ur6 panel</p>
             <p>Role: OWNER / ROOT ADMIN</p>
             <p>Status: ACTIVE</p>
             <div class="footer">
                 Verified against live database<br>
-                PRIME ZENITH © 2026
+                ur6 panel © 2026
             </div>
         </div>
     </body>

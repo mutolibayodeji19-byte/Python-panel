@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>API Keys | PRIME ZENITH</title>
+<title>API Keys | ur6 panel</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#080b14;color:#fff;font-family:Arial,sans-serif}
@@ -23,11 +23,12 @@ button{padding:11px 16px;border:0;border-radius:9px;background:#4f8cff;color:whi
 .stats span{color:#8d98ad}
 form{margin-top:10px}
 </style>
+<link rel="stylesheet" href="{{ url_for('static', filename='ios.css') }}">
 </head>
 <body>
 <main class="main">
 <div class="card">
-<h1>🔑 PRIME ZENITH API Keys</h1>
+<h1>🔑 ur6 panel API Keys</h1>
 <p class="subtitle">Create, rename, monitor, and revoke your API keys.</p>
 {% with messages = get_flashed_messages(with_categories=true) %}
 {% for category, message in messages %}

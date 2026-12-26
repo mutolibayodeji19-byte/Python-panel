@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard | PRIME ZENITH</title>
+    <title>Dashboard | ur6 panel</title>
     <style>
         * { box-sizing: border-box; }
         body {
@@ -149,7 +149,7 @@
             .main { padding: 15px; }
         }
 
-        /* PRIME ZENITH ANALYTICS */
+        /* ur6 panel ANALYTICS */
         .analytics-grid {
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -202,7 +202,7 @@
         }
 
 
-        /* PRIME ZENITH neon workspace */
+        /* ur6 panel neon workspace */
         :root {
             color-scheme: dark;
             --zenith-bg: #07070d;
@@ -295,16 +295,18 @@
 
     </style>
     <link rel="stylesheet" href="{{ url_for('static', filename='pterodactyl.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='ios.css') }}">
 </head>
 <body>
 <aside class="sidebar">
-    <div class="logo">PRIME <span>ZENITH</span></div>
+    <div class="logo">ur6 <span>panel</span></div>
     <nav class="nav">
         <a href="/" class="active">🏠 Dashboard</a>
         <a href="/api-keys/">🔑 API Keys</a>
         <a href="/tools/uptime">📡 Uptime Monitor</a>
         <a href="/tools/whatsapp">🤖 WhatsApp Manager</a>
-        <a href="#hosting-workspace">▣ Server Console</a>\n        <a href="/blacksite">☠️ BLACKSITE HQ</a>
+        <a href="#hosting-workspace">▣ Server Console</a>
+        <a href="/blacksite">☠️ BLACKSITE HQ</a>
     </nav>
     <div class="logout"><a href="/logout">🚪 Logout</a></div>
 </aside>
@@ -481,7 +483,7 @@
 
     <section class="zenith-workspace" id="hosting-workspace">
         <div class="panel">
-            <h2>▣ Server Console <span class="zenith-tag">ZENITH NODE</span></h2>
+            <h2>▣ Server Console <span class="zenith-tag">ur6 node</span></h2>
             <p class="subtext">Manage your Python and Node.js project files from one workspace.</p>
 
             {% if hosting_servers %}
@@ -619,5 +621,5 @@
     window.setInterval(refreshRequests, 10000);
 })();
 </script>
-\n</body>
+</body>
 </html>

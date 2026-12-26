@@ -1,0 +1,169 @@
+/* ur6 panel: iOS-style design on a dark nebula.
+   Large titles, frosted materials, rounded groups, tinted controls, a floating
+   tab bar on phones. No moving parts. Not used by the server console page. */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+:root{
+  color-scheme:dark;
+  --ios-blue:#0a84ff;
+  --ios-green:#30d158;
+  --ios-orange:#ff9f0a;
+  --ios-red:#ff453a;
+  --ios-purple:#bf5af2;
+  --ios-teal:#64d2ff;
+  --ios-label:#ffffff;
+  --ios-label2:rgba(235,235,245,.62);
+  --ios-label3:rgba(235,235,245,.34);
+  --ios-sep:rgba(255,255,255,.1);
+  --ios-fill:rgba(120,120,128,.24);
+  --ios-material:rgba(30,30,44,.66);
+  --ios-material-thick:rgba(18,18,30,.82);
+
+  /* map older per-page variables */
+  --pz-bg:#05040e; --pz-panel:#16162a; --pz-panel2:#1b1b32; --pz-border:var(--ios-sep);
+  --pz-text:var(--ios-label); --pz-muted:var(--ios-label2); --pz-accent:var(--ios-blue); --pz-cyan:var(--ios-teal);
+  --zenith-bg:#05040e; --zenith-panel:#16162a; --zenith-border:var(--ios-sep);
+  --zenith-muted:var(--ios-label2); --zenith-cyan:var(--ios-teal); --zenith-violet:var(--ios-purple);
+  --bg:#05040e; --card:#16162a; --line:var(--ios-sep); --muted:var(--ios-label2);
+  --text:var(--ios-label); --blue:var(--ios-blue); --side:var(--ios-material-thick);
+  --blue-bright:var(--ios-blue); --gold:var(--ios-teal);
+}
+
+/* ---- dark nebula behind everything (a quiet glow, not decoration) ----- */
+html{
+  background:
+    radial-gradient(60vmax 44vmax at 8% -8%, rgba(88,56,214,.34), transparent 62%),
+    radial-gradient(48vmax 38vmax at 98% 6%, rgba(150,60,190,.18), transparent 64%),
+    radial-gradient(54vmax 46vmax at 70% 108%, rgba(10,132,255,.14), transparent 62%),
+    #05040e !important;
+  background-attachment:fixed !important;
+  min-height:100%;
+}
+html::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.55;
+  background-image:
+    radial-gradient(1px 1px at 18px 26px,#fff,transparent 60%),
+    radial-gradient(1px 1px at 120px 150px,rgba(255,255,255,.75),transparent 60%),
+    radial-gradient(1.4px 1.4px at 200px 70px,rgba(205,195,255,.85),transparent 60%),
+    radial-gradient(1px 1px at 70px 220px,rgba(160,215,255,.8),transparent 60%);
+  background-size:280px 260px,330px 300px,360px 320px,240px 250px;
+}
+body{
+  background:transparent !important;
+  color:var(--ios-label) !important;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif !important;
+  font-size:16px;line-height:1.45;-webkit-font-smoothing:antialiased;
+}
+body::before,body::after{display:none !important}
+
+/* ---- type: iOS scale ---------------------------------------------------- */
+h1,h2,h3,.logo,.brand,.brand h1{font-family:inherit !important;color:var(--ios-label) !important;letter-spacing:-.02em !important}
+h1{font-size:clamp(28px,6vw,34px) !important;font-weight:700 !important;line-height:1.12}
+h2{font-size:20px !important;font-weight:600 !important;line-height:1.25}
+h3{font-size:17px !important;font-weight:600 !important}
+p,small,label,.muted,.subtext{color:var(--ios-label2)}
+.label{color:var(--ios-label2) !important;font-size:13px !important;font-weight:500 !important;text-transform:none !important;letter-spacing:0 !important}
+::selection{background:rgba(10,132,255,.45);color:#fff}
+*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+
+/* ---- grouped containers: iOS cards -------------------------------------- */
+.card,.panel,.analytics-grid .card,.cards .card,.stat-card,.stat,.server,.server-card,
+.workspace-card,.box,.zenith-workspace,.shell .card,.table-wrap{
+  background:var(--ios-material) !important;
+  border:.5px solid rgba(255,255,255,.1) !important;
+  border-radius:24px !important;
+  -webkit-backdrop-filter:blur(24px) saturate(1.5);backdrop-filter:blur(24px) saturate(1.5);
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.1),0 12px 40px -24px rgba(0,0,0,.85) !important;
+}
+.stat,.stat-card,.cards .card,.analytics-grid .card{border-radius:22px !important}
+.card::before,.panel::before,.cards .card::before,.analytics-grid .card::before,.zenith-workspace::before{display:none !important;content:none !important}
+.value,.stat-number{font-weight:700 !important;letter-spacing:-.02em}
+.table-wrap{overflow:auto;border-radius:20px !important}
+
+/* ---- navigation: floating material sidebar, selection as a rounded row --- */
+.sidebar,aside{
+  background:var(--ios-material-thick) !important;
+  border-right:.5px solid var(--ios-sep) !important;
+  -webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);
+}
+.logo,aside .brand{font-size:20px !important;font-weight:700 !important;border-bottom:0 !important;color:var(--ios-label) !important}
+.logo span,.brand span,.brand h1 span{color:var(--ios-blue) !important}
+.nav a,.sidebar a,aside a.nav{
+  border-radius:14px !important;color:var(--ios-label2) !important;font-weight:500;
+  border:0 !important;box-shadow:none !important;background:transparent !important}
+.nav a:hover,.sidebar a:hover,aside a.nav:hover{background:var(--ios-fill) !important;color:var(--ios-label) !important}
+.nav a.active,.nav .active,.nav.active,aside a.nav.active{
+  background:rgba(10,132,255,.2) !important;color:#5eb0ff !important;box-shadow:none !important}
+.logout a{background:rgba(255,69,58,.14) !important;color:var(--ios-red) !important;border:0 !important}
+.top{border-bottom:0 !important;padding-bottom:8px !important}
+.top p,.topp{color:var(--ios-label2) !important}
+
+/* ---- controls ------------------------------------------------------------ */
+input,select,textarea{
+  background:var(--ios-fill) !important;color:var(--ios-label) !important;
+  border:0 !important;border-radius:12px !important;font-size:16px !important;
+  font-family:inherit !important;min-height:44px}
+input:focus,select:focus,textarea:focus{outline:0 !important;box-shadow:0 0 0 2px var(--ios-blue) !important}
+::placeholder{color:var(--ios-label3) !important}
+
+button,.btn,.zenith-button,.submit,input[type=submit]{
+  border-radius:14px !important;font-family:inherit;font-weight:600;font-size:16px;min-height:44px;
+  transition:transform .12s ease,filter .12s ease,background .12s ease}
+button:not(.danger):not(.delete):not(.reject):not(.revoke):not(.red):not(.show-password):not([class*="danger"]),
+.btn:not(.danger),.zenith-button,.submit,input[type=submit]{
+  background:var(--ios-blue) !important;color:#fff !important;border:0 !important;box-shadow:none !important}
+button:hover,.btn:hover,.zenith-button:hover,.submit:hover{filter:brightness(1.1)}
+button:active,.btn:active,.zenith-button:active,.submit:active{transform:scale(.97);filter:brightness(.95)}
+button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ios-blue);outline-offset:2px}
+.danger,.delete,.reject,.revoke,button.red,[class*="danger"]{
+  background:rgba(255,69,58,.18) !important;color:var(--ios-red) !important;border:0 !important}
+.show-password{background:transparent !important;color:var(--ios-blue) !important;font-weight:600}
+button:disabled{opacity:.4}
+
+/* ---- tables read as grouped lists ---------------------------------------- */
+table{border-collapse:collapse}
+th{color:var(--ios-label2) !important;font-weight:500 !important;font-size:13px;text-transform:none !important;letter-spacing:0 !important;border-bottom:.5px solid var(--ios-sep) !important}
+td{border-bottom:.5px solid var(--ios-sep) !important}
+tr:last-child td{border-bottom:0 !important}
+tr:hover td{background:rgba(255,255,255,.03)}
+
+/* ---- banners, tags, status ------------------------------------------------ */
+.flash,.message,.zenith-notice{
+  background:var(--ios-material-thick) !important;border:.5px solid rgba(255,255,255,.12) !important;
+  border-radius:18px !important;color:var(--ios-label) !important;
+  -webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+.badge,.pill,.status,.zenith-tag,.owner,.active,.inactive{border-radius:999px !important}
+.status,.good{background:rgba(48,209,88,.16) !important;color:var(--ios-green) !important;border:0 !important}
+.bad{color:var(--ios-red) !important}
+a{color:var(--ios-blue)}
+.online-dot{box-shadow:none}
+
+/* ---- sign in: a centred sheet ---------------------------------------------- */
+.shell .card{border-radius:32px !important;background:var(--ios-material-thick) !important}
+.brand-mark{border-radius:22px !important;background:linear-gradient(145deg,#2a2a46,#14142a) !important;border:.5px solid var(--ios-sep) !important;box-shadow:none !important}
+.access-label,.security-note span{color:var(--ios-label2) !important;letter-spacing:0 !important;text-transform:none !important}
+.divider,.footer{letter-spacing:0 !important;text-transform:none !important;color:var(--ios-label3) !important}
+.register{border-radius:14px !important;background:var(--ios-fill) !important;border:0 !important;color:var(--ios-blue) !important}
+
+/* ---- phones: sidebar becomes a floating tab bar ---------------------------- */
+@media (max-width:820px){
+  body{padding-bottom:calc(96px + env(safe-area-inset-bottom)) !important}
+  .sidebar,aside{
+    position:fixed !important;left:10px !important;right:10px !important;top:auto !important;
+    bottom:calc(10px + env(safe-area-inset-bottom)) !important;width:auto !important;height:auto !important;
+    min-height:0 !important;max-height:none !important;z-index:60;
+    display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;align-items:center;gap:4px;
+    padding:6px !important;margin:0 !important;border-radius:26px !important;overflow:hidden;
+    border:.5px solid rgba(255,255,255,.14) !important;
+    box-shadow:0 18px 44px -12px rgba(0,0,0,.9) !important}
+  .sidebar .logo,aside .brand,.sidebar>.logo{display:none !important}
+  .sidebar .nav,.sidebar nav,aside nav{display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;
+    gap:2px !important;flex:1 1 auto;min-width:0;width:auto !important;overflow-x:auto;overflow-y:hidden;
+    margin:0 !important;padding:0 !important;scrollbar-width:none}
+  .sidebar .nav::-webkit-scrollbar{display:none}
+  .nav a,.sidebar nav a,aside a.nav,aside a{white-space:nowrap !important;font-size:13px !important;padding:10px 12px !important;margin:0 !important;flex:0 0 auto !important;width:auto !important;display:block !important;border-radius:18px !important}
+  .logout{position:static !important;margin:0 !important;padding:0 !important;flex:0 0 auto;width:auto !important;bottom:auto !important;left:auto !important;right:auto !important}
+  .logout a{padding:10px 12px !important;font-size:13px !important;border-radius:18px !important;margin:0 !important}
+  .main,main{padding-bottom:24px !important}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
