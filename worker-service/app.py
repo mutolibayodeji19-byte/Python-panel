@@ -36,6 +36,21 @@ class CommandBody(BaseModel):
     command: str
 
 
+class WriteBody(BaseModel):
+    file: str
+    content: str
+
+
+class DeleteBody(BaseModel):
+    root: str = "/"
+    files: list[str]
+
+
+class FolderBody(BaseModel):
+    root: str = "/"
+    name: str
+
+
 @app.get("/health")
 def health():
     return {"service": "PRIME ZENITH Worker", "health": "ok",
@@ -70,3 +85,38 @@ def worker_server_power(identifier: str, body: PowerBody,
 def worker_server_command(identifier: str, body: CommandBody,
                           x_worker_key: Optional[str] = Header(default=None)):
     return _guarded(x_worker_key, core.server_command, identifier, body.command)
+
+
+@app.get("/worker/servers/{identifier}/logs")
+def worker_server_logs(identifier: str, x_worker_key: Optional[str] = Header(default=None)):
+    return _guarded(x_worker_key, core.server_logs, identifier)
+
+
+@app.get("/worker/servers/{identifier}/files")
+def worker_files_list(identifier: str, directory: str = "/",
+                      x_worker_key: Optional[str] = Header(default=None)):
+    return _guarded(x_worker_key, core.files_list, identifier, directory)
+
+
+@app.get("/worker/servers/{identifier}/files/contents")
+def worker_files_read(identifier: str, file: str,
+                      x_worker_key: Optional[str] = Header(default=None)):
+    return _guarded(x_worker_key, core.files_read, identifier, file)
+
+
+@app.post("/worker/servers/{identifier}/files/write")
+def worker_files_write(identifier: str, body: WriteBody,
+                       x_worker_key: Optional[str] = Header(default=None)):
+    return _guarded(x_worker_key, core.files_write, identifier, body.file, body.content)
+
+
+@app.post("/worker/servers/{identifier}/files/delete")
+def worker_files_delete(identifier: str, body: DeleteBody,
+                        x_worker_key: Optional[str] = Header(default=None)):
+    return _guarded(x_worker_key, core.files_delete, identifier, body.root, body.files)
+
+
+@app.post("/worker/servers/{identifier}/files/folder")
+def worker_files_folder(identifier: str, body: FolderBody,
+                        x_worker_key: Optional[str] = Header(default=None)):
+    return _guarded(x_worker_key, core.files_folder, identifier, body.root, body.name)
