@@ -4,6 +4,8 @@ import shutil
 import zipfile
 from pathlib import Path
 
+from urllib.parse import quote
+
 from flask import (
     Blueprint, render_template, request, redirect, url_for,
     flash, abort, current_app, jsonify
@@ -327,3 +329,82 @@ def live_command(server_id):
     current_app.logger.info(
         "User %s sent a console command to project %s", current_user.id, server.id)
     return jsonify(data), 200
+
+
+# ----------------------------------------------------------------------
+# Console output and file manager (through the worker -> Pterodactyl)
+# ----------------------------------------------------------------------
+def _proxy(server, path, method="GET", payload=None, ok_codes=(400, 404, 409, 413, 415, 502, 503)):
+    """Call the worker for a linked project and return a Flask JSON response."""
+    identifier = _linked_identifier(server)
+    if not identifier:
+        return jsonify(error="This project is not linked to a server."), 409
+    data, error, code = worker_request(
+        path.replace("{id}", identifier), method=method, payload=payload)
+    if error:
+        current_app.logger.warning(
+            "Worker call %s failed for project %s: %s", path.split("{id}")[-1],
+            server.id, error.get("error"))
+        return jsonify(error=error.get("error", "Worker error."),
+                       stage=error.get("stage")), (code if code in ok_codes else 502)
+    return jsonify(data), 200
+
+
+@hosting.route("/<int:server_id>/logs", methods=["GET"])
+@login_required
+def live_logs(server_id):
+    return _proxy(get_server(server_id), "/worker/servers/{id}/logs")
+
+
+@hosting.route("/<int:server_id>/files", methods=["GET"])
+@login_required
+def live_files(server_id):
+    directory = request.args.get("directory", "/")
+    return _proxy(get_server(server_id),
+                  "/worker/servers/{id}/files?directory=" + quote(directory, safe=""))
+
+
+@hosting.route("/<int:server_id>/file", methods=["GET"])
+@login_required
+def live_file_read(server_id):
+    path = request.args.get("path", "")
+    return _proxy(get_server(server_id),
+                  "/worker/servers/{id}/files/contents?file=" + quote(path, safe=""))
+
+
+@hosting.route("/<int:server_id>/file", methods=["POST"])
+@login_required
+@csrf_protected
+def live_file_write(server_id):
+    payload = request.get_json(silent=True) or {}
+    path, content = payload.get("path"), payload.get("content")
+    if not isinstance(path, str) or not isinstance(content, str):
+        return jsonify(error="Path and content are required."), 400
+    current_app.logger.info("User %s saved %s in project %s", current_user.id, path, server_id)
+    return _proxy(get_server(server_id), "/worker/servers/{id}/files/write",
+                  method="POST", payload={"file": path, "content": content})
+
+
+@hosting.route("/<int:server_id>/file/delete", methods=["POST"])
+@login_required
+@csrf_protected
+def live_file_delete(server_id):
+    payload = request.get_json(silent=True) or {}
+    root, names = payload.get("root", "/"), payload.get("files")
+    if not isinstance(root, str) or not isinstance(names, list):
+        return jsonify(error="Invalid request."), 400
+    current_app.logger.info("User %s deleted %s in project %s", current_user.id, names, server_id)
+    return _proxy(get_server(server_id), "/worker/servers/{id}/files/delete",
+                  method="POST", payload={"root": root, "files": names})
+
+
+@hosting.route("/<int:server_id>/file/folder", methods=["POST"])
+@login_required
+@csrf_protected
+def live_file_folder(server_id):
+    payload = request.get_json(silent=True) or {}
+    root, name = payload.get("root", "/"), payload.get("name")
+    if not isinstance(root, str) or not isinstance(name, str):
+        return jsonify(error="Invalid request."), 400
+    return _proxy(get_server(server_id), "/worker/servers/{id}/files/folder",
+                  method="POST", payload={"root": root, "name": name})

@@ -5,12 +5,18 @@ Pterodactyl panel under Account -> API Credentials.
 """
 import json
 import re
+import time
+from urllib.parse import quote
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
+import wsclient
+
 IDENTIFIER_RE = re.compile(r"[A-Za-z0-9\-]{1,64}")
 VALID_SIGNALS = {"start", "stop", "restart", "kill"}
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][A-Za-z0-9]")
+MAX_FILE_BYTES = 1024 * 1024
 
 
 class PteroError(Exception):
@@ -54,7 +60,7 @@ class PteroClient:
             return
         raise PteroError("PTERO_URL must be a valid https:// URL.", stage="configuration")
 
-    def _request(self, method, path, payload=None):
+    def _request(self, method, path, payload=None, raw_body=None, want_raw=False):
         if not self.configured:
             raise PteroError(
                 "PTERO_URL and PTERO_CLIENT_KEY are not configured.",
@@ -62,7 +68,11 @@ class PteroClient:
             )
         self._check_url()
 
-        body = json.dumps(payload).encode() if payload is not None else None
+        if raw_body is not None:
+            body, ctype = raw_body.encode("utf-8"), "text/plain"
+        else:
+            body = json.dumps(payload).encode() if payload is not None else None
+            ctype = "application/json"
         req = Request(
             self.base_url + path,
             data=body,
@@ -70,14 +80,14 @@ class PteroClient:
             headers={
                 "Authorization": "Bearer " + self.api_key,
                 "Accept": "Application/vnd.pterodactyl.v1+json",
-                "Content-Type": "application/json",
+                "Content-Type": ctype,
                 "User-Agent": "PRIME-ZENITH-WORKER/2.4",
             },
         )
         opener = build_opener(_NoRedirect())
         try:
             with opener.open(req, timeout=self.timeout) as resp:
-                raw = resp.read()
+                raw = resp.read(MAX_FILE_BYTES + 1 if want_raw else -1)
                 status = resp.status
         except HTTPError as exc:
             detail = ""
@@ -98,6 +108,10 @@ class PteroClient:
                 stage="connection",
             )
 
+        if want_raw:
+            if len(raw) > MAX_FILE_BYTES:
+                raise PteroError("File is larger than 1 MB.", http_status=413, stage="validation")
+            return status, raw
         if not raw:
             return status, {}
         try:
@@ -158,6 +172,127 @@ class PteroClient:
                              http_status=400, stage="validation")
         self._request("POST", f"/api/client/servers/{identifier}/command", {"command": command})
         return {"identifier": identifier, "accepted": True}
+
+    # ------------------------------------------------------------------
+    # Files
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _clean_path(path, allow_root=True):
+        path = path or "/"
+        if (not path.startswith("/") or "\x00" in path or len(path) > 1024
+                or any(part == ".." for part in path.split("/"))):
+            raise PteroError("Invalid file path.", http_status=400, stage="validation")
+        if not allow_root and path == "/":
+            raise PteroError("Invalid file path.", http_status=400, stage="validation")
+        return path
+
+    def list_files(self, identifier, directory="/"):
+        self._need_id(identifier)
+        directory = self._clean_path(directory)
+        _, data = self._request(
+            "GET", f"/api/client/servers/{identifier}/files/list?directory={quote(directory, safe='')}")
+        items = []
+        for item in data.get("data", []):
+            a = item.get("attributes", {})
+            items.append({
+                "name": a.get("name"),
+                "is_file": bool(a.get("is_file")),
+                "size": a.get("size"),
+                "mimetype": a.get("mimetype"),
+                "modified_at": a.get("modified_at"),
+            })
+        items.sort(key=lambda i: (i["is_file"], (i["name"] or "").lower()))
+        return {"directory": directory, "items": items}
+
+    def read_file(self, identifier, path):
+        self._need_id(identifier)
+        path = self._clean_path(path, allow_root=False)
+        _, raw = self._request(
+            "GET", f"/api/client/servers/{identifier}/files/contents?file={quote(path, safe='')}",
+            want_raw=True)
+        if b"\x00" in raw:
+            raise PteroError("This looks like a binary file and can't be edited here.",
+                             http_status=415, stage="validation")
+        return {"path": path, "content": raw.decode("utf-8", "replace")}
+
+    def write_file(self, identifier, path, content):
+        self._need_id(identifier)
+        path = self._clean_path(path, allow_root=False)
+        if not isinstance(content, str) or len(content.encode("utf-8")) > MAX_FILE_BYTES:
+            raise PteroError("Content must be text under 1 MB.", http_status=400, stage="validation")
+        self._request(
+            "POST", f"/api/client/servers/{identifier}/files/write?file={quote(path, safe='')}",
+            raw_body=content)
+        return {"path": path, "saved": True}
+
+    def delete_files(self, identifier, root, names):
+        self._need_id(identifier)
+        root = self._clean_path(root)
+        if (not isinstance(names, list) or not names or len(names) > 50
+                or any((not isinstance(n, str) or not n or "/" in n or n in (".", "..")) for n in names)):
+            raise PteroError("Invalid file names.", http_status=400, stage="validation")
+        self._request("POST", f"/api/client/servers/{identifier}/files/delete",
+                      {"root": root, "files": names})
+        return {"deleted": names}
+
+    def create_folder(self, identifier, root, name):
+        self._need_id(identifier)
+        root = self._clean_path(root)
+        if not isinstance(name, str) or not name or "/" in name or name in (".", "..") or len(name) > 200:
+            raise PteroError("Invalid folder name.", http_status=400, stage="validation")
+        self._request("POST", f"/api/client/servers/{identifier}/files/create-folder",
+                      {"root": root, "name": name})
+        return {"created": name}
+
+    # ------------------------------------------------------------------
+    # Console output (Pterodactyl websocket)
+    # ------------------------------------------------------------------
+    def console_logs(self, identifier, max_seconds=3.0, max_lines=300):
+        self._need_id(identifier)
+        _, data = self._request("GET", f"/api/client/servers/{identifier}/websocket")
+        info = data.get("data", {})
+        token, socket_url = info.get("token"), info.get("socket")
+        if not token or not socket_url:
+            raise PteroError("Pterodactyl gave no console socket.", stage="pterodactyl")
+
+        deadline = time.monotonic() + max_seconds
+        lines, state = [], None
+        try:
+            ws = wsclient.connect(
+                socket_url, origin=self.base_url, timeout=8,
+                allow_insecure_localhost=self.allow_insecure_localhost)
+        except (wsclient.WSError, OSError) as exc:
+            raise PteroError(f"Could not open the console socket ({exc}).", stage="connection")
+        try:
+            ws.send_text(json.dumps({"event": "auth", "args": [token]}))
+            authed = False
+            while time.monotonic() < deadline:
+                raw = ws.recv_text(timeout=0.8 if authed else 3.0)
+                if raw is None:
+                    if ws.closed or authed:
+                        break
+                    continue
+                try:
+                    msg = json.loads(raw)
+                except ValueError:
+                    continue
+                event, args = msg.get("event"), msg.get("args") or []
+                if event == "auth success":
+                    authed = True
+                    ws.send_text(json.dumps({"event": "send logs", "args": [None]}))
+                elif event == "console output" and args:
+                    lines.append(ANSI_RE.sub("", str(args[0])).rstrip("\r\n"))
+                elif event == "status" and args:
+                    state = args[0]
+                elif event in ("jwt error", "daemon error"):
+                    raise PteroError(str(args[0]) if args else "Console socket error.", stage="pterodactyl")
+            if not authed:
+                raise PteroError("Console socket did not authenticate.", stage="connection")
+        except (wsclient.WSError, OSError) as exc:
+            raise PteroError(f"Console socket failed ({exc}).", stage="connection")
+        finally:
+            ws.close()
+        return {"identifier": identifier, "lines": lines[-max_lines:], "state": state}
 
     @staticmethod
     def _need_id(identifier):

@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 from ptero import PteroClient, PteroError
 
-VERSION = "2.4.0"
+VERSION = "2.5.0"
 
 
 def now_iso():
@@ -105,5 +105,53 @@ def server_command(identifier, command, client=None):
     client = client or make_client()
     try:
         return 200, client.command(identifier, command)
+    except PteroError as exc:
+        return _fail(exc)
+
+
+def server_logs(identifier, client=None):
+    client = client or make_client()
+    try:
+        return 200, client.console_logs(identifier)
+    except PteroError as exc:
+        return _fail(exc)
+
+
+def files_list(identifier, directory, client=None):
+    client = client or make_client()
+    try:
+        return 200, client.list_files(identifier, directory)
+    except PteroError as exc:
+        return _fail(exc)
+
+
+def files_read(identifier, path, client=None):
+    client = client or make_client()
+    try:
+        return 200, client.read_file(identifier, path)
+    except PteroError as exc:
+        return _fail(exc)
+
+
+def files_write(identifier, path, content, client=None):
+    client = client or make_client()
+    try:
+        return 200, client.write_file(identifier, path, content)
+    except PteroError as exc:
+        return _fail(exc)
+
+
+def files_delete(identifier, root, names, client=None):
+    client = client or make_client()
+    try:
+        return 200, client.delete_files(identifier, root, names)
+    except PteroError as exc:
+        return _fail(exc)
+
+
+def files_folder(identifier, root, name, client=None):
+    client = client or make_client()
+    try:
+        return 200, client.create_folder(identifier, root, name)
     except PteroError as exc:
         return _fail(exc)
