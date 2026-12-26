@@ -408,3 +408,16 @@ def live_file_folder(server_id):
         return jsonify(error="Invalid request."), 400
     return _proxy(get_server(server_id), "/worker/servers/{id}/files/folder",
                   method="POST", payload={"root": root, "name": name})
+
+
+@hosting.route("/servers-list", methods=["GET"])
+@login_required
+def servers_list():
+    """Admin only: real Pterodactyl servers, so one can be picked instead of typed."""
+    if not getattr(current_user, "is_admin", False):
+        abort(403)
+    data, error, code = worker_request("/worker/servers")
+    if error:
+        return jsonify(error=error.get("error", "Worker error."),
+                       stage=error.get("stage")), (code if code in (400, 409, 502, 503) else 502)
+    return jsonify(servers=data.get("servers", [])), 200

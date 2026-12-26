@@ -139,7 +139,10 @@
   <div class="pz-card pz-form">
     <h2>Pterodactyl server link</h2>
     <form method="post" action="{{ url_for('hosting.link_server', server_id=server.id) }}">
-      <label for="identifier">Server identifier (the short code, like 1a2b3c4d)</label>
+      <label for="srvpick">Choose one of your Pterodactyl servers</label>
+      <select class="pz-input" id="srvpick"><option value="">Loading servers…</option></select>
+      <div class="pz-msg" id="pickmsg"></div>
+      <label for="identifier" style="margin-top:10px">Or type the server identifier (like 1a2b3c4d)</label>
       <input class="pz-input" id="identifier" name="identifier" maxlength="64" value="{{ server.pterodactyl_identifier or '' }}" placeholder="1a2b3c4d">
       <button class="pz-btn" type="submit">{{ 'Update link' if server.pterodactyl_identifier else 'Link server' }}</button>
     </form>
@@ -306,6 +309,23 @@
   };
   $("refresh").onclick=function(){listDir(cwd);};
   if(!linked){["newfile","newfolder","refresh"].forEach(function(i){$(i).disabled=true;});say($("fmsg"),"Link this project to a server to manage its files.");}
+
+  /* admin: pick a server from Pterodactyl instead of typing its code */
+  var pick=$("srvpick");
+  if(pick){
+    fetch("/hosting/servers-list",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
+    .then(function(r){
+      pick.innerHTML="";
+      if(!r.ok){pick.innerHTML='<option value="">Could not load servers</option>';say($("pickmsg"),r.j.error||"Worker unavailable.","err");return;}
+      var cur=$("identifier").value, list=r.j.servers||[];
+      var first=document.createElement("option");first.value="";first.textContent=list.length?"— select a server —":"No servers found in Pterodactyl";pick.appendChild(first);
+      list.forEach(function(sv){
+        var o=document.createElement("option");o.value=sv.identifier;o.textContent=sv.name+" ("+sv.identifier+")";
+        if(sv.identifier===cur) o.selected=true; pick.appendChild(o);
+      });
+    }).catch(function(){pick.innerHTML='<option value="">Could not load servers</option>';});
+    pick.addEventListener("change",function(){ if(pick.value) $("identifier").value=pick.value; });
+  }
 
   var start=(location.hash||"").replace("#","");
   if(["console","files","uploads","startup","settings"].indexOf(start)>=0) show(start);
