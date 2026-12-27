@@ -3,12 +3,13 @@
 Every handler returns (http_status, json_dict).
 """
 import hmac
+import json
 import os
 from datetime import datetime, timezone
 
 from ptero import PteroClient, PteroError
 
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 
 
 def now_iso():
@@ -26,6 +27,23 @@ def make_client():
         os.environ.get("PTERO_CLIENT_KEY", ""),
         allow_insecure_localhost=os.environ.get("WORKER_ALLOW_LOCAL_HTTP") == "1",
     )
+
+
+def make_app_client():
+    """Client that uses the APPLICATION key (ptla_), needed to create servers."""
+    return PteroClient(
+        os.environ.get("PTERO_URL", ""),
+        os.environ.get("PTERO_APP_KEY", ""),
+        allow_insecure_localhost=os.environ.get("WORKER_ALLOW_LOCAL_HTTP") == "1",
+    )
+
+
+CREATE_SETTINGS = ("PTERO_APP_KEY", "PTERO_NODE_ID", "PTERO_NEST_ID",
+                   "PTERO_EGG_PYTHON", "PTERO_EGG_NODE", "PTERO_OWNER_ID")
+
+
+def missing_create_settings():
+    return [name for name in CREATE_SETTINGS if not (os.environ.get(name) or "").strip()]
 
 
 def check_key(supplied):
@@ -60,6 +78,8 @@ def status(client=None):
         "pterodactyl": {"configured": client.configured, "authenticated": False,
                         "http_status": None, "error": None},
         "execution_enabled": False,
+        "server_creation": {"ready": not missing_create_settings(),
+                            "missing": missing_create_settings()},
     }
     if not client.configured:
         body["pterodactyl"]["error"] = "PTERO_URL / PTERO_CLIENT_KEY not set."
@@ -155,3 +175,43 @@ def files_folder(identifier, root, name, client=None):
         return 200, client.create_folder(identifier, root, name)
     except PteroError as exc:
         return _fail(exc)
+
+
+def _int_env(name):
+    return int((os.environ.get(name) or "").strip())
+
+
+def server_create(body, client=None):
+    missing = missing_create_settings()
+    if missing:
+        return 503, {"error": "Server creation is not set up on the worker. Missing: "
+                              + ", ".join(missing), "stage": "configuration"}
+    body = body or {}
+    runtime = str(body.get("runtime") or "").lower()
+    if runtime not in ("python", "node"):
+        return 400, {"error": "runtime must be python or node.", "stage": "validation"}
+    limits = {}
+    for field, top in (("memory_mb", 65536), ("disk_mb", 1048576), ("cpu", 1600)):
+        value = body.get(field)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0 or value > top:
+            return 400, {"error": f"{field} is invalid.", "stage": "validation"}
+        limits[field] = value
+    try:
+        overrides = json.loads(os.environ.get("PTERO_ENV_JSON") or "{}")
+        if not isinstance(overrides, dict):
+            raise ValueError
+        egg = _int_env("PTERO_EGG_PYTHON" if runtime == "python" else "PTERO_EGG_NODE")
+        settings = dict(owner_id=_int_env("PTERO_OWNER_ID"), node_id=_int_env("PTERO_NODE_ID"),
+                        nest_id=_int_env("PTERO_NEST_ID"), egg_id=egg)
+    except ValueError:
+        return 503, {"error": "A PTERO_* setting on the worker is not a valid number or JSON.",
+                     "stage": "configuration"}
+    client = client or make_app_client()
+    try:
+        created = client.create_server(
+            body.get("name"), memory=limits["memory_mb"], disk=limits["disk_mb"],
+            cpu=limits["cpu"], env_overrides={str(k): str(v) for k, v in overrides.items()},
+            **settings)
+    except PteroError as exc:
+        return _fail(exc)
+    return 200, created
