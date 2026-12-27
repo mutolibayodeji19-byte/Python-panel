@@ -46,6 +46,14 @@ class DeleteBody(BaseModel):
     files: list[str]
 
 
+class CreateBody(BaseModel):
+    name: str
+    runtime: str
+    memory_mb: int
+    disk_mb: int
+    cpu: int
+
+
 class FolderBody(BaseModel):
     root: str = "/"
     name: str
@@ -120,3 +128,8 @@ def worker_files_delete(identifier: str, body: DeleteBody,
 def worker_files_folder(identifier: str, body: FolderBody,
                         x_worker_key: Optional[str] = Header(default=None)):
     return _guarded(x_worker_key, core.files_folder, identifier, body.root, body.name)
+
+
+@app.post("/worker/servers/create")
+def worker_server_create(body: CreateBody, x_worker_key: Optional[str] = Header(default=None)):
+    return _guarded(x_worker_key, core.server_create, body.model_dump())

@@ -174,6 +174,71 @@ class PteroClient:
         return {"identifier": identifier, "accepted": True}
 
     # ------------------------------------------------------------------
+    # Creating servers (needs an APPLICATION api key, ptla_...)
+    # ------------------------------------------------------------------
+    def _free_allocation(self, node_id):
+        for page in range(1, 51):
+            _, data = self._request(
+                "GET", f"/api/application/nodes/{int(node_id)}/allocations?per_page=100&page={page}")
+            for item in data.get("data", []):
+                attrs = item.get("attributes", {})
+                if not attrs.get("assigned"):
+                    return attrs.get("id")
+            pagination = (data.get("meta") or {}).get("pagination") or {}
+            if page >= int(pagination.get("total_pages") or 1):
+                break
+        raise PteroError("No free port is left on the node. Add more allocations in Pterodactyl.",
+                         http_status=409, stage="capacity")
+
+    def create_server(self, name, owner_id, node_id, nest_id, egg_id,
+                      memory, disk, cpu, env_overrides=None):
+        name = (name or "").strip()
+        if not name or len(name) > 80:
+            raise PteroError("Server name must be 1-80 characters.", http_status=400, stage="validation")
+        for label, value in (("owner", owner_id), ("node", node_id), ("nest", nest_id),
+                             ("egg", egg_id), ("memory", memory), ("disk", disk), ("cpu", cpu)):
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise PteroError(f"Invalid {label} value.", http_status=400, stage="validation")
+
+        _, egg_data = self._request(
+            "GET", f"/api/application/nests/{nest_id}/eggs/{egg_id}?include=variables")
+        egg = egg_data.get("attributes", {})
+        image = egg.get("docker_image")
+        if not image:
+            images = egg.get("docker_images") or {}
+            image = next(iter(images.values()), None)
+        if not image or not egg.get("startup"):
+            raise PteroError("The egg has no Docker image or startup command.",
+                             http_status=502, stage="pterodactyl")
+        environment = {}
+        for var in (egg.get("relationships", {}).get("variables", {}).get("data") or []):
+            attrs = var.get("attributes", {})
+            if attrs.get("env_variable"):
+                environment[attrs["env_variable"]] = attrs.get("default_value") or ""
+        environment.update(env_overrides or {})
+
+        allocation_id = self._free_allocation(node_id)
+        body = {
+            "name": name,
+            "user": owner_id,
+            "egg": egg_id,
+            "docker_image": image,
+            "startup": egg["startup"],
+            "environment": environment,
+            "limits": {"memory": memory, "swap": 0, "disk": disk, "io": 500, "cpu": cpu},
+            "feature_limits": {"databases": 0, "allocations": 1, "backups": 1},
+            "allocation": {"default": allocation_id},
+            "start_on_completion": True,
+        }
+        _, created = self._request("POST", "/api/application/servers", body)
+        attrs = created.get("attributes", {})
+        if not attrs.get("identifier"):
+            raise PteroError("Pterodactyl did not return a server identifier.",
+                             http_status=502, stage="pterodactyl")
+        return {"identifier": attrs["identifier"], "uuid": attrs.get("uuid"),
+                "id": attrs.get("id"), "name": attrs.get("name", name)}
+
+    # ------------------------------------------------------------------
     # Files
     # ------------------------------------------------------------------
     @staticmethod

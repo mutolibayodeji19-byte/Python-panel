@@ -2,6 +2,7 @@ import os
 import posixpath
 import shutil
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 from urllib.parse import quote
@@ -14,7 +15,9 @@ from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
 from database.database import db
-from database.hosting_models import HostingServer
+from database.hosting_models import HostingServer, ServerOrder
+from database.models import User
+from plans import PLANS, RUNTIMES, get_plan, create_payload
 from routes.worker import worker_request, valid_identifier
 from security import csrf_protected
 
@@ -101,7 +104,23 @@ def index():
         servers = HostingServer.query.filter_by(owner_id=current_user.id).order_by(
             HostingServer.created_at.desc()
         ).all()
-    return render_template("hosting.html", servers=servers)
+    is_admin = getattr(current_user, "is_admin", False)
+    my_orders = ServerOrder.query.filter_by(user_id=current_user.id).order_by(
+        ServerOrder.created_at.desc()).limit(20).all()
+    pending = []
+    if is_admin:
+        pending = ServerOrder.query.filter(
+            ServerOrder.status.in_(("pending", "creating"))
+        ).order_by(ServerOrder.created_at.asc()).all()
+        names = {u.id: u.username for u in User.query.filter(
+            User.id.in_({o.user_id for o in pending} or {0})).all()}
+        for order in pending:
+            order.username = names.get(order.user_id, "unknown")
+    plan_labels = {p["key"]: p["label"] for p in PLANS}
+    return render_template(
+        "hosting.html", servers=servers, plans=PLANS, my_orders=my_orders,
+        pending_orders=pending, plan_labels=plan_labels,
+        contact_url=os.environ.get("ORDER_CONTACT_URL", ""))
 
 
 @hosting.route("/create", methods=["POST"])
@@ -421,3 +440,99 @@ def servers_list():
         return jsonify(error=error.get("error", "Worker error."),
                        stage=error.get("stage")), (code if code in (400, 409, 502, 503) else 502)
     return jsonify(servers=data.get("servers", [])), 200
+
+
+
+# ----------------------------------------------------------------------
+# Server orders: the customer asks, the owner confirms, then it is created.
+# ----------------------------------------------------------------------
+@hosting.route("/order", methods=["POST"])
+@login_required
+@csrf_protected
+def order_server():
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()
+    runtime = str(data.get("runtime", "")).lower().strip()
+    plan = get_plan(str(data.get("plan", "")))
+    if not name or len(name) > 80:
+        return jsonify(error="Enter a server name of 1-80 characters."), 400
+    if runtime not in RUNTIMES:
+        return jsonify(error="Choose Python or Node.js."), 400
+    if plan is None:
+        return jsonify(error="Choose a plan."), 400
+    open_orders = ServerOrder.query.filter(
+        ServerOrder.user_id == current_user.id,
+        ServerOrder.status.in_(("pending", "creating"))).count()
+    if open_orders >= 3:
+        return jsonify(error="You already have 3 orders waiting for confirmation."), 429
+    order = ServerOrder(user_id=current_user.id, name=name, runtime=runtime,
+                        plan_key=plan["key"], price=plan["price"])
+    db.session.add(order)
+    db.session.commit()
+    return jsonify(ok=True, id=order.id, price=order.price), 201
+
+
+def _admin_only():
+    if not getattr(current_user, "is_admin", False):
+        abort(403)
+
+
+@hosting.route("/orders/<int:order_id>/confirm", methods=["POST"])
+@login_required
+@csrf_protected
+def confirm_order(order_id):
+    _admin_only()
+    order = db.session.get(ServerOrder, order_id)
+    if order is None:
+        abort(404)
+    # Claim the order first so a double tap cannot create two servers.
+    claimed = ServerOrder.query.filter_by(id=order_id, status="pending").update(
+        {"status": "creating", "error": None})
+    db.session.commit()
+    if not claimed:
+        return jsonify(error="This order is not waiting for confirmation."), 409
+    order = db.session.get(ServerOrder, order_id)
+    plan = get_plan(order.plan_key)
+    if plan is None:
+        order.status, order.error = "pending", "Plan no longer exists."
+        db.session.commit()
+        return jsonify(error=order.error), 400
+
+    data, error, code = worker_request(
+        "/worker/servers/create", method="POST",
+        payload=create_payload(order.name, order.runtime, plan))
+    if error:
+        order.status = "pending"
+        order.error = str(error.get("error", "Worker error."))[:300]
+        db.session.commit()
+        return jsonify(error=order.error, stage=error.get("stage")), (
+            code if code in (400, 409, 502, 503) else 502)
+
+    identifier = (data or {}).get("identifier")
+    if not valid_identifier(identifier or ""):
+        order.status, order.error = "pending", "Worker returned no valid server identifier."
+        db.session.commit()
+        return jsonify(error=order.error), 502
+    server = HostingServer(
+        name=order.name, runtime=order.runtime, owner_id=order.user_id,
+        startup_command="python main.py" if order.runtime == "python" else "node index.js",
+        pterodactyl_identifier=identifier)
+    db.session.add(server)
+    db.session.flush()
+    order.status, order.server_id, order.error = "confirmed", server.id, None
+    order.reviewed_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify(ok=True, server_id=server.id, identifier=identifier), 200
+
+
+@hosting.route("/orders/<int:order_id>/reject", methods=["POST"])
+@login_required
+@csrf_protected
+def reject_order(order_id):
+    _admin_only()
+    changed = ServerOrder.query.filter_by(id=order_id, status="pending").update(
+        {"status": "rejected", "reviewed_at": datetime.utcnow()})
+    db.session.commit()
+    if not changed:
+        return jsonify(error="This order is not waiting for confirmation."), 409
+    return jsonify(ok=True), 200

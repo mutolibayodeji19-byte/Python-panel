@@ -25,6 +25,8 @@ button,.btn{background:var(--blue);color:white;border:0;font-weight:700;cursor:p
 .flash{padding:12px;background:#1c2940;border-radius:8px;margin:10px 0;overflow-wrap:anywhere}
 @media(min-width:650px){form.create{display:grid;grid-template-columns:2fr 1fr auto;gap:10px;align-items:center}form.create button{width:auto}}
 @media(max-width:600px){aside{width:62px;padding:20px 6px}.brand{font-size:0;margin:0 0 25px}.brand span{font-size:17px}.nav{font-size:0;text-align:center;padding:13px 2px}.nav:first-letter{font-size:17px}main{padding:18px 12px}}
+.order-row{display:flex;justify-content:space-between;gap:14px;align-items:center;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}.order-row:first-of-type{border-top:0}.order-actions{display:flex;gap:8px}.order-actions button{width:auto}.ghost{background:transparent;border:1px solid var(--line)}
+@media(min-width:650px){form.create{grid-template-columns:2fr 1fr 1.4fr auto!important}}
 </style>
     <link rel="stylesheet" href="{{ url_for('static', filename='pterodactyl.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='ios.css') }}">
@@ -42,14 +44,41 @@ button,.btn{background:var(--blue);color:white;border:0;font-weight:700;cursor:p
 {% with messages = get_flashed_messages(with_categories=true) %}
 {% for category, message in messages %}<div class="flash">{{ message }}</div>{% endfor %}
 {% endwith %}
-<section class="card">
-<h2>Create a server</h2>
-<form class="create" method="post" action="{{ url_for('hosting.create') }}">
+<section class="card" id="order" data-csrf="{{ csrf_token() }}">
+<h2>Order a server</h2>
+<p class="muted small">Pick a plan. The owner confirms your order, then your server is created and appears below.</p>
+<form class="create" id="orderForm">
 <input name="name" maxlength="80" placeholder="Server name" required>
 <select name="runtime" required><option value="python">Python</option><option value="node">Node.js</option></select>
-<button type="submit">＋ Create server</button>
+<select name="plan" required>
+{% for p in plans %}<option value="{{ p.key }}">{{ p.label }} RAM · ₦{{ '{:,}'.format(p.price) }}</option>{% endfor %}
+</select>
+<button type="submit">Request server</button>
 </form>
+<div id="orderMsg" class="small muted" role="status"></div>
+{% if contact_url %}<p class="small"><a href="{{ contact_url }}">Message the owner to pay</a></p>{% endif %}
 </section>
+{% if pending_orders %}
+<section class="card">
+<h2>Orders to confirm</h2>
+{% for o in pending_orders %}
+<div class="order-row" data-id="{{ o.id }}">
+<div><strong>{{ o.name }}</strong><div class="small muted">{{ o.username }} · {{ o.runtime|upper }} · {{ plan_labels.get(o.plan_key, o.plan_key) }} · ₦{{ '{:,}'.format(o.price) }}</div>
+{% if o.error %}<div class="small" style="color:#ff6b6b">Last attempt failed: {{ o.error }}</div>{% endif %}</div>
+<div class="order-actions"><button type="button" data-act="confirm">Confirm and create</button><button type="button" data-act="reject" class="ghost">Reject</button></div>
+</div>
+{% endfor %}
+</section>
+{% endif %}
+{% if my_orders %}
+<section class="card">
+<h2>Your orders</h2>
+{% for o in my_orders %}
+<div class="order-row"><div><strong>{{ o.name }}</strong><div class="small muted">{{ plan_labels.get(o.plan_key, o.plan_key) }} · ₦{{ '{:,}'.format(o.price) }}</div></div>
+<span class="pill">{{ {'pending':'Waiting for confirmation','creating':'Creating','confirmed':'Created','rejected':'Rejected'}.get(o.status, o.status) }}</span></div>
+{% endfor %}
+</section>
+{% endif %}
 <h2>Your servers</h2>
 {% if servers %}
 <div class="grid">
@@ -67,4 +96,28 @@ button,.btn{background:var(--blue);color:white;border:0;font-weight:700;cursor:p
 <div class="card muted">No servers yet. Create one above to get started.</div>
 {% endif %}
 <p class="small muted">Server execution and live resource usage require a connected execution worker. Status is not confirmed by this page.</p>
+<script>
+(function(){
+  var box=document.getElementById("order"); if(!box) return;
+  var csrf=box.dataset.csrf, msg=document.getElementById("orderMsg");
+  function post(url,body){return fetch(url,{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},body:JSON.stringify(body||{})}).then(function(r){return r.json().catch(function(){return {}}).then(function(d){d._ok=r.ok;return d})});}
+  document.getElementById("orderForm").addEventListener("submit",function(e){
+    e.preventDefault(); var f=e.target; msg.textContent="Sending...";
+    post("{{ url_for('hosting.order_server') }}",{name:f.name.value,runtime:f.runtime.value,plan:f.plan.value}).then(function(d){
+      if(d._ok){location.reload();} else {msg.textContent=d.error||"Could not send the order.";}
+    }).catch(function(){msg.textContent="Network error. Try again.";});
+  });
+  document.querySelectorAll(".order-row[data-id] button").forEach(function(b){
+    b.addEventListener("click",function(){
+      var row=b.closest(".order-row"), id=row.dataset.id, act=b.dataset.act;
+      if(act==="reject" && !confirm("Reject this order?")) return;
+      row.querySelectorAll("button").forEach(function(x){x.disabled=true});
+      b.textContent=act==="confirm"?"Creating...":"Rejecting...";
+      post("{{ url_for('hosting.index') }}orders/"+id+"/"+act).then(function(d){
+        if(d._ok){location.reload();} else {alert(d.error||"Failed."); location.reload();}
+      });
+    });
+  });
+})();
+</script>
 </main></div></body></html>
